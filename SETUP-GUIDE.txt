@@ -1,0 +1,307 @@
+================================================================================
+PetMonitor - Step-by-Step Setup Guide (replicate from scratch)
+================================================================================
+
+This guide takes you from "I have the parts" to "the monitor is running and the
+dashboard shows live readings." Follow it top to bottom.
+
+There are TWO machines involved:
+  * YOUR COMPUTER  - where you deploy the dashboard (needs Node.js + this repo).
+  * THE RASPBERRY PI - the device itself.
+
+The installer is split to match: one wizard on your computer, one on the Pi.
+
+The CORE monitor (temperature/humidity + alerts + dashboard) runs entirely on
+Firebase's FREE Spark plan - no credit card. The OPTIONAL camera feature is the
+only thing that needs the paid Blaze plan.
+
+
+--------------------------------------------------------------------------------
+PART 0 - WHAT YOU NEED
+--------------------------------------------------------------------------------
+
+Hardware:
+  - Raspberry Pi Zero 2 W
+  - microSD card (16 GB+), flashed with Raspberry Pi OS Lite (64-bit, Bookworm)
+  - BME280 temperature/humidity/pressure sensor (I2C)
+  - SIM7600G-H 4G HAT (B) + an activated data SIM (e.g. Hologram)
+  - (Optional) Raspberry Pi Camera v2.1
+  - 12V -> 5V DC-DC converter if powering from a vehicle/trailer battery
+  - Jumper wires
+
+Accounts / software on your computer:
+  - A Google account (for Firebase)
+  - Node.js + npm installed (https://nodejs.org)
+  - Git
+  - This project repository, cloned to your computer
+
+BME280 wiring (to the Pi's 40-pin header):
+  BME280 VCC  -> Pi 3.3V  (pin 1)
+  BME280 GND  -> Pi GND   (pin 9)
+  BME280 SDA  -> Pi GPIO2 (pin 3, SDA)
+  BME280 SCL  -> Pi GPIO3 (pin 5, SCL)
+  BME280 SDO  -> GND  -> I2C address 0x76   (SDO -> 3.3V would be 0x77)
+  BME280 CSB  -> 3.3V (selects I2C mode)
+
+
+--------------------------------------------------------------------------------
+PART 1 - CREATE THE FIREBASE PROJECT (in your web browser)
+--------------------------------------------------------------------------------
+
+1.  Go to https://console.firebase.google.com and sign in.
+
+2.  Click "Create a project" (or "Add project").
+      - Enter a name, e.g. "petmonitor".
+      - Firebase appends a unique suffix, so your real project id looks like
+        "petmonitor-xxxxx". WRITE THIS PROJECT ID DOWN - you'll need it.
+      - You can disable Google Analytics (not needed).
+      - Click "Create project", then "Continue".
+
+3.  Enable FIRESTORE:
+      - Left sidebar -> Build -> Firestore Database -> "Create database".
+      - Choose a location close to you.
+      - Start in "production mode" (we ship locked security rules anyway).
+      - Click "Create".
+
+4.  Enable HOSTING:
+      - Left sidebar -> Build -> Hosting -> "Get started".
+      - You can click through the on-screen steps; we deploy from the CLI later,
+        so you don't need to run their commands here. Just enable it.
+
+5.  Enable AUTHENTICATION (so only you can see the dashboard):
+      - Left sidebar -> Build -> Authentication -> "Get started".
+      - Sign-in method tab -> click "Email/Password" -> toggle ENABLE -> Save.
+
+6.  CREATE YOUR DASHBOARD LOGIN:
+      - Authentication -> Users tab -> "Add user".
+      - Enter the email + password you want to log in with -> "Add user".
+      - (There is no public sign-up page; only users you add here can log in.)
+
+7.  Get your WEB CONFIG values (you'll type these into the PC wizard):
+      - Click the gear icon (top left) -> "Project settings".
+      - Scroll to "Your apps". If there's no web app yet, click the "</>" (Web)
+        icon, give it a nickname, register it (you do NOT need Hosting checkbox).
+      - Under "SDK setup and configuration", select "Config". You'll see:
+            apiKey:        "AIza........"     <- write down
+            projectId:     "petmonitor-xxxxx" <- write down
+            storageBucket: "petmonitor-xxxxx.firebasestorage.app" <- write down
+            appId:         "1:1234567890:web:abcdef..." <- write down
+
+8.  Download the DEVICE CREDENTIAL (service-account key):
+      - Project settings -> "Service accounts" tab.
+      - Click "Generate new private key" -> "Generate key".
+      - A .json file downloads. KEEP IT PRIVATE. Rename it to
+        "firebase-service-account.json". You'll copy it to the Pi later.
+      - NEVER commit this file or share it.
+
+   NOTE: If you plan to use the OPTIONAL camera, ALSO do PART 6 (Blaze) now.
+   Otherwise skip it.
+
+
+--------------------------------------------------------------------------------
+PART 2 - RUN THE PC WIZARD (on your computer)
+--------------------------------------------------------------------------------
+
+This generates your dashboard config, deploys the dashboard, and produces a
+"bundle" folder you carry to the Pi.
+
+1.  Open a terminal in the project folder (where firebase-setup.py lives).
+
+2.  Run:
+        python firebase-setup.py
+
+3.  Answer the prompts. It asks for, in order:
+      - Press Enter to confirm you've done the Firebase Console steps (Part 1).
+      - Device id        : press Enter to accept "petmonitor-01" (or pick your
+                           own; remember it - it must match on the Pi).
+      - Firebase project id  : paste from step 7.
+      - Web API key          : paste the apiKey from step 7.
+      - App id               : paste the appId from step 7.
+      - Auth domain          : press Enter (auto-filled from project id).
+      - Storage bucket       : press Enter (auto-filled) OR paste yours.
+      - Notifications: choose your alert channel(s):
+            * ntfy     - free, no account. Recommended. Just pick a topic name
+                         and install the "ntfy" app, then subscribe to that same
+                         topic. (The wizard suggests a random topic.)
+            * Pushover - optional, $4.99 one-time; repeats alerts until you ack.
+            * Email    - optional. You enter the address here; you'll type the
+                         SMTP PASSWORD later on the Pi (kept off your computer).
+      - Thresholds & intervals : press Enter to accept the defaults (85F high,
+                         40F low, 85% humidity), or set your own.
+      - Camera               : "n" unless you set up Blaze (see Part 6).
+      - Cellular             : press Enter to accept defaults (Hologram APN).
+
+4.  Deploy:
+      - If you have firebase-tools installed, the wizard offers to run the
+        deploy. Say "y". If it asks you to log in, a browser opens - sign in
+        with the same Google account.
+      - If firebase-tools is NOT installed, the wizard prints the commands.
+        Run them yourself from this folder:
+            npm install -g firebase-tools
+            firebase login
+            firebase deploy --only hosting,firestore:rules,storage
+
+5.  When it finishes, you'll have a new folder:  petmonitor-pi-bundle/
+    It contains everything the Pi needs (except the secret key). Open
+    petmonitor-pi-bundle/READ-ME-FIRST.txt if you want the exact copy commands.
+
+6.  Note your dashboard URL: https://<your-project-id>.web.app
+    (You won't see data until the Pi is running - that's Part 3-5.)
+
+
+--------------------------------------------------------------------------------
+PART 3 - PREP THE RASPBERRY PI
+--------------------------------------------------------------------------------
+
+1.  Flash Raspberry Pi OS Lite (64-bit, Bookworm) to the SD card using the
+    Raspberry Pi Imager. In the imager's settings (gear icon), set:
+      - hostname (e.g. petmonitor)
+      - enable SSH
+      - your Wi-Fi network + password
+      - a username (e.g. petmonitor) + password
+
+2.  Insert the SD card, connect the BME280 (see Part 0 wiring), power on the Pi.
+
+3.  SSH into it from your computer:
+        ssh petmonitor@petmonitor       (user@hostname you set above)
+
+4.  Put the SIM7600 HAT into RNDIS mode (one-time) so it provides internet as a
+    USB network device. With the HAT attached and the modem visible:
+        # disable ModemManager so it stops grabbing the serial port
+        sudo systemctl disable --now ModemManager
+        # switch the modem to RNDIS (it reboots into this mode)
+        #   send this AT command to /dev/ttyUSB2:
+        #     AT+CUSBPIDSWITCH=9011,1,1
+    After it reboots, check you have a cellular interface:
+        ip addr show usb0      # should show an "inet" address
+
+
+--------------------------------------------------------------------------------
+PART 4 - COPY THE FILES TO THE PI
+--------------------------------------------------------------------------------
+
+From YOUR COMPUTER (a new terminal in the project folder):
+
+1.  Clone the repo onto the Pi (or copy the whole folder):
+        ssh petmonitor@petmonitor 'git clone <your-fork-url> ~/PetMonitor'
+
+2.  Copy the bundle folder you generated in Part 2:
+        scp -r petmonitor-pi-bundle petmonitor@petmonitor:~/PetMonitor/
+
+3.  Copy the SECRET service-account key separately (it is NOT in the bundle):
+        scp firebase-service-account.json petmonitor@petmonitor:/tmp/
+        ssh petmonitor@petmonitor '
+          sudo mkdir -p /etc/petmonitor &&
+          sudo mv /tmp/firebase-service-account.json /etc/petmonitor/ &&
+          sudo chmod 600 /etc/petmonitor/firebase-service-account.json'
+
+
+--------------------------------------------------------------------------------
+PART 5 - RUN THE PI INSTALLER
+--------------------------------------------------------------------------------
+
+On the Pi (over SSH):
+
+1.  Run the installer:
+        cd ~/PetMonitor
+        ./setup.sh
+
+    It will automatically:
+      - install system packages, enable I2C + serial,
+      - create the Python virtual environment + install dependencies,
+      - set up the onboard status-LED permissions,
+      - DETECT your bundle and pre-fill every question (just press Enter to
+        accept each value),
+      - ask you for the SMTP password ONLY if you enabled email,
+      - pause so you can confirm the service-account key is in place
+        (you already did this in Part 4 - just press Enter),
+      - write petmonitor.toml, install + start the service,
+      - run checks (config loads, BME280 reads, service active).
+
+2.  Watch it finish. You want to see "Setup complete." and a BME280 reading.
+    If the BME280 check fails, verify wiring and run:  i2cdetect -y 1
+    (you should see a device at 0x76).
+
+3.  View live logs any time:
+        journalctl -u petmonitor -f
+    You should see a sensor reading every minute and "Uploaded ... reading(s)".
+
+4.  Look at the Pi's onboard green ACT LED: it should now BLINK about once a
+    second. That's the "program is alive" heartbeat. (If it doesn't blink, the
+    monitor still works - the LED just needs the permissions the installer set;
+    a reboot applies them.)
+
+
+--------------------------------------------------------------------------------
+DONE - CHECK THE DASHBOARD
+--------------------------------------------------------------------------------
+
+Open https://<your-project-id>.web.app in a browser, log in with the email +
+password you created in Part 1 step 6. Within a minute or two you should see
+live temperature, humidity, and pressure, plus a 24-hour history chart.
+
+You can change alert thresholds live from the dashboard's "Alert Settings"
+(the device picks them up within a minute and remembers them across reboots).
+
+
+--------------------------------------------------------------------------------
+PART 6 - OPTIONAL: CAMERA PHOTOS (requires the Firebase BLAZE plan)
+--------------------------------------------------------------------------------
+
+Photos use Firebase Cloud Storage, which (as of Feb 2026) requires the paid
+Blaze plan. Low-resolution photos at 24h retention stay within Blaze's
+"always free" tier (~$0 in practice), but Blaze REQUIRES a credit card.
+
+To enable it:
+
+1.  In the Firebase Console: gear icon -> "Usage and billing" -> "Details &
+    settings" -> "Modify plan" -> upgrade to BLAZE. Add a payment method.
+
+2.  STRONGLY recommended: Console -> Billing -> "Budgets & alerts" -> create a
+    budget (e.g. $1) with email alerts, so you're warned of any charges.
+
+3.  Enable Storage: Build -> Storage -> "Get started" -> accept the default
+    rules prompt (we deploy locked rules anyway).
+
+4.  On the Pi, edit the camera section of the config:
+        nano ~/PetMonitor/petmonitor.toml
+    Set, under [camera]:
+        enabled = true
+    Make sure [firebase] storage_bucket is your REAL bucket (NOT the
+    "your-project-id..." placeholder - a wrong bucket causes 404 upload errors).
+
+5.  Confirm the camera works, then restart:
+        rpicam-jpeg -o /tmp/test.jpg --width 1280 --height 960 -n -t 1500
+        sudo systemctl restart petmonitor
+
+6.  Photos appear on the dashboard (latest photo + a recent-photos gallery).
+    You can PAUSE photo uploads any time from the dashboard's "Photo uploads"
+    toggle (saves cellular data; sensor readings keep working).
+
+   (Tip: you could instead re-run the PC wizard with camera enabled to put this
+   in the bundle - but editing the TOML on the Pi as above is the quick path.)
+
+
+--------------------------------------------------------------------------------
+TROUBLESHOOTING
+--------------------------------------------------------------------------------
+
+- No data on the dashboard:
+    * Check the Pi logs: journalctl -u petmonitor -f
+    * Confirm cellular: ip addr show usb0  (needs an inet address)
+    * Confirm the dashboard device id matches the Pi's [device] id.
+
+- "404 Not Found" on photo uploads:
+    * Your [firebase] storage_bucket is wrong (often still the placeholder).
+      Find the real name in Console -> Storage (shown as gs://...) and fix it.
+
+- BME280 not found / sensor fault:
+    * i2cdetect -y 1  should show 0x76. Re-check SDA/SCL/VCC/GND wiring.
+
+- LED doesn't blink:
+    * The monitor still runs. Reboot to apply the gpio permissions, or see the
+      "Status LED" section in README.md.
+
+- Re-running setup: both wizards are safe to re-run. On the Pi, press Enter to
+  keep each existing value; your previous config is backed up to *.bak.
+================================================================================

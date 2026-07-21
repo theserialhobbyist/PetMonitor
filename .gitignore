@@ -1,0 +1,47 @@
+# --- Secrets (NEVER commit) ---
+# Firebase service account private keys
+*firebase-adminsdk*.json
+firebase-service-account.json
+# Twilio / misc recovery codes
+TwilioRecoveryCode.txt
+*recovery*.txt
+
+# --- Per-user config (copy from the .example templates) ---
+petmonitor.toml
+dashboard/firebase-config.js
+# Setup wizard backups / temp files
+*.bak
+*.tmp
+# Generated Pi handoff bundle (contains low-sensitivity creds; never commit)
+petmonitor-pi-bundle/
+*-handoff.json
+
+# --- Local data ---
+*.db
+*.db-journal
+*.sqlite
+state.json
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+petmonitor-venv/
+
+# --- Node / Firebase tooling ---
+functions/node_modules/
+node_modules/
+.firebase/
+firebase-debug.log
+*.log
+
+# --- OS / editor noise ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# --- Embedder agent working data ---
+.embedder/

@@ -1,0 +1,44 @@
+rules_version = '2';
+
+// PetMonitor Firestore security rules.
+//
+// The Raspberry Pi writes readings using a service account, which has
+// admin privileges and BYPASSES these rules entirely. Therefore every
+// rule below governs only browser (dashboard) access, which must be
+// authenticated. Enable Email/Password auth in the Firebase Console and
+// create user accounts under Authentication -> Users.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Signed-in users only.
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    match /devices/{deviceId} {
+      // Read device doc (status, config); write config from the dashboard.
+      allow read: if signedIn();
+      allow write: if signedIn();
+
+      match /readings/{readingId} {
+        // Dashboard reads history/live; writes come from the device
+        // service account (rules bypassed), so no client write needed.
+        allow read: if signedIn();
+        allow write: if false;
+      }
+
+      match /photos/{photoId} {
+        // Optional camera feature. Dashboard reads photo metadata (the
+        // Storage path) to fetch download URLs; writes come from the device
+        // service account (rules bypassed), so no client write needed.
+        allow read: if signedIn();
+        allow write: if false;
+      }
+    }
+
+    // Deny everything not explicitly matched above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "PetMonitor",
+  "short_name": "PetMonitor",
+  "description": "RV Pet Monitor Dashboard",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f5f5",
+  "theme_color": "#2d7d46",
+  "icons": []
+}

@@ -1,0 +1,42 @@
+[Unit]
+Description=PetMonitor - RV Pet Temperature/Humidity/Pressure Monitor
+After=network.target
+
+[Service]
+# Type=notify: main.py signals READY=1 once initialized, then pings the
+# watchdog. systemd restarts the service if the main loop hangs.
+Type=notify
+NotifyAccess=main
+User=petmonitor
+# gpio group grants write access to the onboard ACT LED sysfs (status LED
+# heartbeat). See petmonitor-leds.conf. Harmless if unused.
+SupplementaryGroups=gpio
+WorkingDirectory=/home/petmonitor/PetMonitor
+# Ensure the ACT LED files are group-writable right before launch. Runs as
+# root (the leading '+') regardless of User=, covering any case where the
+# tmpfiles rule didn't apply (e.g. LED registered after boot). '-' on the
+# prefix means a failure here (LED absent / different name) never blocks
+# startup. See petmonitor-leds.conf.
+ExecStartPre=-+/bin/sh -c 'chgrp gpio /sys/class/leds/ACT/brightness /sys/class/leds/ACT/trigger 2>/dev/null; chmod g+w /sys/class/leds/ACT/brightness /sys/class/leds/ACT/trigger 2>/dev/null; true'
+ExecStart=/home/petmonitor/petmonitor-venv/bin/python /home/petmonitor/PetMonitor/main.py
+Restart=on-failure
+RestartSec=10
+# Restart the service if it stops pinging the watchdog for this long.
+# main.py pings every ~60s; longest legitimate block (cellular backoff +
+# upload/notification retries) stays well under this.
+WatchdogSec=120
+# Per-user settings live in petmonitor.toml (copied from the .example).
+Environment=PETMONITOR_CONFIG=/home/petmonitor/PetMonitor/petmonitor.toml
+Environment=FIREBASE_CRED=/etc/petmonitor/firebase-service-account.json
+
+# Resource limits
+MemoryMax=128M
+CPUQuota=50%
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=petmonitor
+
+[Install]
+WantedBy=multi-user.target

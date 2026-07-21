@@ -1,0 +1,24 @@
+rules_version = '2';
+
+// PetMonitor Cloud Storage security rules.
+//
+// Photos (once the camera feature is re-added) are uploaded by the
+// Raspberry Pi via the service account, which BYPASSES these rules.
+// Browser access must be authenticated so pet photos stay private.
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Pet photos. The device uploads via the service account, which BYPASSES
+    // these rules, so clients never need write access. Authenticated dashboard
+    // users may read (to fetch download URLs); everyone else is denied, so
+    // photos stay private.
+    match /photos/{deviceId}/{file} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // Deny everything not explicitly matched above.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

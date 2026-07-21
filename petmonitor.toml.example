@@ -1,0 +1,146 @@
+# PetMonitor device configuration.
+#
+# Copy this file to "petmonitor.toml" and edit the values below.
+#   cp petmonitor.toml.example petmonitor.toml
+#
+# petmonitor.toml is git-ignored so your personal settings never get
+# committed. The running service reads it from the path in the
+# PETMONITOR_CONFIG environment variable (see petmonitor.service), or
+# from petmonitor.toml next to the code by default.
+
+[device]
+# Unique identifier for this monitor. Used as the Firestore document id
+# under /devices/<id>. Must match DEVICE_ID in dashboard/firebase-config.js.
+id = "petmonitor-01"
+
+[sensor]
+i2c_bus = 1       # BSC1 on GPIO 2/3
+i2c_addr = 0x76   # 0x76 with SDO->GND, 0x77 with SDO->VCC
+
+[intervals]
+sensor = 60       # seconds between sensor readings
+
+[alerts]
+# These are the INITIAL / default thresholds. You can also change them
+# live from the web dashboard -- the device honors dashboard edits and
+# caches them (in the state file below) so they persist across reboots.
+temp_high_f = 85.0    # alert if temperature rises above this (F)
+temp_low_f = 40.0     # alert if temperature drops below this (F)
+humidity_high = 85.0  # alert if humidity rises above this (%)
+cooldown = 900        # seconds before the same alert can repeat (15 min)
+
+# --- Notifications ---------------------------------------------------------
+# Critical alerts are delivered over the cellular DATA connection (not SMS).
+# Enable ANY combination of the channels below; every enabled channel fires
+# on each alert, all sharing the cooldown above. Configure at least one --
+# a pet monitor that can't alert anyone is worse than useless.
+
+[notify.pushover]
+# Pushover (https://pushover.net) -- RECOMMENDED for life-safety. Supports
+# "emergency" priority that repeats until you acknowledge it, and can
+# override Do-Not-Disturb. ~$4.99 one-time per phone platform.
+# Setup: create an account, create an Application (get its API token), and
+# copy your User Key from the dashboard.
+enabled = false
+token = "YOUR_PUSHOVER_APP_TOKEN"
+user_key = "YOUR_PUSHOVER_USER_KEY"
+retry = 30        # seconds between emergency repeats
+expire = 7200     # keep repeating for this many seconds (7200 = 2 hours)
+# Alert sound -- "alien" is "Alien Alarm (long)", loud and urgent (good for
+# a pet emergency). Other options: "siren", "persistent", "echo",
+# "tugboat", "pushover" (the pleasant default chime). Full list:
+# https://pushover.net/api#sounds
+# You can also override the sound per-app inside the Pushover phone app.
+sound = "alien"
+
+[notify.ntfy]
+# ntfy (https://ntfy.sh) -- FREE, no account. Buzzes loudly (urgent) but
+# does NOT repeat until acknowledged. Pick a long, unguessable topic name
+# (anyone who knows the topic can read/post to it on the public server) --
+# e.g. replace XXXXXX below with random characters.
+# Setup: install the ntfy app, subscribe to the SAME topic.
+enabled = false
+server = "https://ntfy.sh"
+topic = "petmonitor-XXXXXX-rv-alerts"
+
+[notify.email]
+# OPTIONAL backup channel. ntfy + Pushover above already give you
+# redundancy with no email password, so email is only if you specifically
+# want it.
+#
+# SECURITY: this is the only channel that needs real SMTP credentials in
+# this file. DO NOT use your personal email password. Instead use either:
+#   (a) a DEDICATED throwaway email account (e.g. a new Gmail used only for
+#       this device), or
+#   (b) an API-based provider (Brevo, Resend, SMTP2GO) with an SMTP key.
+# For Gmail you must create an "App Password" (Google Account -> Security ->
+# 2-Step Verification -> App passwords) and use that here, never your login.
+enabled = false
+smtp_host = "smtp.gmail.com"
+smtp_port = 587
+username = "you@gmail.com"
+password = "your-app-password"
+from = "you@gmail.com"
+to = ["you@example.com", "spouse@example.com"]
+
+[camera]
+# OPTIONAL pet photos. DISABLED by default and kept separate from the core
+# monitor on purpose.
+#
+# Photos are stored in Firebase Cloud Storage, which (as of Feb 3 2026)
+# REQUIRES the Firebase BLAZE (pay-as-you-go) billing plan -- the free Spark
+# plan can no longer serve a Storage bucket. Everything else in this project
+# (sensor readings, alerts, dashboard) stays 100% free on Spark.
+#
+# Blaze has an "always free" tier (~5 GB stored, ~100 GB/mo download in US
+# multi-regions). Low-res photos at 24h retention cost about $0, BUT Blaze
+# requires a credit card on file. If you enable this:
+#   1. Upgrade your Firebase project to Blaze in the console.
+#   2. Set a billing budget + alert (Billing -> Budgets & alerts).
+#   3. Set enabled = true below and make sure [firebase] storage_bucket is set.
+#   4. Confirm "rpicam-jpeg" works on the Pi (it ships with Pi OS Bookworm).
+enabled = false
+width = 1280            # capture width (px)
+height = 960            # capture height (px)
+quality = 70           # JPEG quality (1-100); ~70 keeps files small
+interval = 600         # seconds between captures (600 = 10 min)
+min_signal_dbm = -105  # skip photo upload below this signal (data stays first)
+photo_dir = "/var/lib/petmonitor/photos"
+photo_db_path = "/var/lib/petmonitor/photos.db"
+buffer_max = 200       # max synced photos kept locally before pruning
+
+[status]
+# Onboard ACT LED heartbeat. Blinks the Pi's green ACT LED (~1 Hz) while the
+# program's main loop is alive; the LED goes dark if the program stops or
+# hangs. A quick at-a-glance "is it running?" without an extra RGB LED (the
+# SIM HAT already has power + network LEDs).
+#
+# NOTE: while enabled, the ACT LED no longer shows its default SD-card
+# activity. Writing the LED requires the service user to be in the 'gpio'
+# group and the LED files to be group-writable -- install petmonitor-leds.conf
+# (systemd-tmpfiles) and run "sudo usermod -aG gpio petmonitor". The setup.sh
+# installer does this for you. If the LED can't be controlled, the program
+# just logs a warning and runs normally.
+led_enabled = true
+led_path = "/sys/class/leds/ACT"  # older kernels: /sys/class/leds/led0
+blink_ms = 1000                   # full on+off period in ms
+stale_s = 10                      # go dark if no heartbeat within this window
+
+[cellular]
+modem_port = "/dev/ttyUSB2"   # SIM7600G-H AT command port
+modem_baud = 115200
+apn = "hologram"
+
+[firebase]
+# Path to the service account JSON key on the device. This file is secret
+# and must NOT be committed -- keep it at /etc/petmonitor/ with chmod 600.
+cred_path = "/etc/petmonitor/firebase-service-account.json"
+# Your Storage bucket, e.g. "your-project-id.firebasestorage.app".
+# Only needed once camera/photo upload is enabled.
+storage_bucket = "your-project-id.firebasestorage.app"
+
+[buffer]
+db_path = "/var/lib/petmonitor/readings.db"
+# Local cache of live thresholds edited from the dashboard, so they persist
+# across reboots without rewriting this file.
+state_path = "/var/lib/petmonitor/state.json"

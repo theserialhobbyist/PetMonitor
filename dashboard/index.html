@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PetMonitor Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#2d7d46">
+</head>
+<body>
+  <!-- Login overlay (shown until authenticated) -->
+  <div id="login-overlay" class="login-overlay" hidden>
+    <form id="login-form" class="login-card">
+      <h1>PetMonitor</h1>
+      <p class="login-sub">Sign in to view your monitor</p>
+      <input type="email" id="login-email" placeholder="Email" autocomplete="username" required>
+      <input type="password" id="login-password" placeholder="Password" autocomplete="current-password" required>
+      <button type="submit">Sign In</button>
+      <p id="login-error" class="login-error" hidden></p>
+    </form>
+  </div>
+
+  <header>
+    <h1>PetMonitor</h1>
+    <span id="status" class="status offline">Offline</span>
+    <button id="signout-btn" class="signout-btn" hidden>Sign Out</button>
+  </header>
+
+  <main id="app-main" hidden>
+    <!-- Current Readings -->
+    <section class="cards">
+      <div class="card">
+        <div class="card-label">Temperature</div>
+        <div class="card-value" id="temp">--°F</div>
+        <div class="card-sub" id="temp-c">--°C</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Humidity</div>
+        <div class="card-value" id="humidity">--%</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Pressure</div>
+        <div class="card-value" id="pressure">-- hPa</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Last Update</div>
+        <div class="card-value card-value-sm" id="last-update">--</div>
+      </div>
+    </section>
+
+    <!-- Latest Photo (hidden until a photo loads; camera is optional) -->
+    <section class="photo-section" id="latest-photo-section" hidden>
+      <h2>Latest Photo</h2>
+      <img id="latest-photo" class="latest-photo" alt="Latest pet photo">
+      <div class="photo-caption" id="latest-photo-caption">--</div>
+    </section>
+
+    <!-- History Chart -->
+    <section class="chart-section">
+      <h2>24-Hour History</h2>
+      <canvas id="history-chart"></canvas>
+    </section>
+
+    <!-- Recent Photos gallery (hidden until photos load; camera is optional) -->
+    <section class="gallery-section" id="gallery-section" hidden>
+      <h2>Recent Photos</h2>
+      <div class="photo-gallery" id="photo-gallery"></div>
+    </section>
+
+    <!-- Settings -->
+    <section class="settings-section">
+      <h2>Alert Settings</h2>
+
+      <!-- Photo toggle (only shown once the device reports the camera feature).
+           Saves immediately on change to pause/resume cellular photo data. -->
+      <div class="setting-row toggle-row" id="photos-toggle-row" hidden>
+        <label for="photos-enabled">Photo uploads</label>
+        <label class="switch">
+          <input type="checkbox" id="photos-enabled" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+      <p class="setting-hint" id="photos-toggle-hint" hidden>
+        Turn off to stop using cellular data for photos (e.g. while you're in
+        the RV). Sensor readings and alerts are unaffected.
+      </p>
+
+      <form id="settings-form">
+        <div class="setting-row">
+          <label for="temp-high">High Temp Alert (°F)</label>
+          <input type="number" id="temp-high" value="85" min="50" max="120">
+        </div>
+        <div class="setting-row">
+          <label for="temp-low">Low Temp Alert (°F)</label>
+          <input type="number" id="temp-low" value="40" min="0" max="80">
+        </div>
+        <div class="setting-row">
+          <label for="humidity-high">High Humidity Alert (%)</label>
+          <input type="number" id="humidity-high" value="85" min="50" max="100">
+        </div>
+        <button type="submit">Save Settings</button>
+      </form>
+    </section>
+  </main>
+
+  <footer>
+    <p>PetMonitor &mdash; Keep your pets safe on the road</p>
+  </footer>
+
+  <!-- Firebase SDK (compat for simpler API) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-storage-compat.js"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+
+  <!-- Project config (copied from firebase-config.example.js) -->
+  <script src="firebase-config.js"></script>
+  <!-- Auth gate must run before app.js -->
+  <script src="auth.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

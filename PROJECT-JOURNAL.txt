@@ -1,0 +1,256 @@
+================================================================================
+PetMonitor - Project Journal & Milestones
+A reference for writing about the project: what we built, what broke, and why
+the design ended up the way it did. Honest about the dead ends - the failures
+are often the most useful part of the story.
+================================================================================
+
+ELEVATOR SUMMARY
+----------------
+An open-source, replicable RV/travel-trailer pet monitor built on a Raspberry
+Pi Zero 2 W. It reads temperature/humidity/pressure from a BME280, uploads over
+a 4G cellular link to Firebase, shows live data + history on an auth-gated web
+dashboard, and sends life-safety alerts when thresholds are exceeded. Optional
+camera photos. A guiding principle throughout: keep it FREE and EASY to
+replicate (no credit card, minimal friction), and prioritize data/safety over
+nice-to-haves. Nearly every design decision below traces back to that principle.
+
+
+--------------------------------------------------------------------------------
+MILESTONE 1 - Core device: sensor, buffering, cellular, upload
+--------------------------------------------------------------------------------
+WHAT: BME280 driver (I2C, forced mode, Bosch compensation math). A SQLite local
+buffer so readings survive connectivity gaps. Cellular manager for the SIM7600.
+Firebase uploader. systemd service with a watchdog for unattended reliability.
+
+KEY DECISIONS / WHY:
+  - Local-buffer-first: always store the reading locally, then upload. A
+    life-safety device must not lose data when the link drops.
+  - systemd Type=notify + WatchdogSec: detect a HUNG process, not just a
+    crashed one, and auto-restart. A wedged monitor is worse than a crashed one.
+
+NOTABLE FAILURE - grpcio won't build on the Pi:
+  - The obvious path (firebase-admin SDK) pulls in grpcio, which would not
+    compile on the low-power ARM target. We abandoned firebase-admin entirely
+    and talk to Firebase via its plain REST API, authenticating with a
+    service-account JWT signed by PyJWT. Lesson: heavy "official" SDKs are often
+    the wrong call on constrained hardware; the REST API is lighter and enough.
+
+
+--------------------------------------------------------------------------------
+MILESTONE 2 - Alerts: the SMS dead end, then data-based notifications
+--------------------------------------------------------------------------------
+WHAT: A notifier with three interchangeable channels - ntfy, Pushover, email -
+any combination enabled, all sharing one cooldown. Delivered over the cellular
+DATA connection, not SMS.
+
+NOTABLE FAILURE - SMS was abandoned:
+  - The original plan used Twilio SMS for alerts. The cellular SIM (Hologram)
+    routed SMS through a +882 international gateway that downstream carriers
+    silently filtered/blocked. Alerts simply didn't arrive reliably. Rather than
+    fight carrier filtering, we dropped SMS and moved to data-based push.
+  - This turned out BETTER: ntfy is free with no account, and Pushover supports
+    EMERGENCY priority that repeats until acknowledged - genuinely better for a
+    pet-safety alert than a single SMS. Pushover sound set to "alien" (loud),
+    expire 7200s.
+  - Lesson: a forced workaround became a design improvement. Worth telling.
+
+
+--------------------------------------------------------------------------------
+MILESTONE 3 - Cloud Functions dropped; the "free Spark only" principle
+--------------------------------------------------------------------------------
+WHAT: Threshold checking moved entirely onto the device instead of a Firebase
+Cloud Function.
+
+WHY: Cloud Functions require the Blaze (paid) plan. To keep the project
+replicable with NO credit card, we removed the cloud backend and do all alerting
+on the device. This "free Spark only, no card" rule became a north star that
+later forced other decisions (see Milestone 6, the camera).
+
+
+--------------------------------------------------------------------------------
+MILESTONE 4 - Dashboard + security (auth-gated)
+--------------------------------------------------------------------------------
+WHAT: A static web dashboard on Firebase Hosting (live readings, 24h Chart.js
+history, editable alert thresholds). Email/password auth gate. Locked
+firestore.rules / storage.rules (request.auth != null).
+
+KEY DECISIONS / WHY:
+  - The device writes via a service account, which BYPASSES security rules, so
+    client write access is never needed - rules can stay locked to read-only for
+    authenticated users. Clean separation of device vs. browser trust.
+  - Live threshold edits: dashboard writes to Firestore; device reads them each
+    loop with precedence Firestore > local state cache > TOML defaults, so
+    edits persist across reboots even offline. (config_store.py)
+  - No public sign-up; the admin creates users in the Firebase console.
+
+
+--------------------------------------------------------------------------------
+MILESTONE 5 - Device robustness (verified on hardware)
+--------------------------------------------------------------------------------
+WHAT: systemd autostart + reboot survival + graceful shutdown. A stdlib-only
+watchdog (no sdnotify dependency) with a heartbeat thread that only pings systemd
+while the main loop is fresh - so long legitimate blocking ops (cellular backoff,
+slow uploads) don't trip it, but a truly stuck loop does. Cellular auto-reconnect
+with backoff capped at 60s.
+
+
+--------------------------------------------------------------------------------
+MILESTONE 6 - Camera re-add, and the Blaze surprise
+--------------------------------------------------------------------------------
+WHAT: Optional pet photos. Capture via the rpicam-jpeg CLI (no Python camera
+deps). Photos buffered on disk + SQLite metadata, uploaded via Cloud Storage
+REST (reusing the same service-account token), shown on the dashboard via
+getDownloadURL so they stay private. 24h retention with device-side pruning.
+
+NOTABLE FAILURE / SURPRISE - Storage now requires Blaze:
+  - Mid-design we discovered that, as of Feb 3 2026, Firebase Cloud Storage no
+    longer works on the free Spark plan (returns 402/403) - it now requires the
+    Blaze billing plan. This directly contradicted the project's "free, no card"
+    principle.
+  - DECISION: make the camera an OPTIONAL, OFF-BY-DEFAULT feature behind Blaze.
+    The core monitor stays 100% free; only photo-wanting replicators upgrade
+    (and are told to set a budget alert). Blaze's "always free" tier means
+    real cost is ~$0, but a card is required - documented honestly.
+  - Design choices: data-FIRST prioritization (sensor readings upload before
+    photos; photos skipped on weak signal), so photos never compromise safety
+    data. 1280x960 @ quality ~70 to stay small over cellular.
+
+PRIORITIZATION DETAIL worth noting: the upload path uploads sensor data first,
+then photos only if connected AND signal is adequate (get_signal_strength()
+above a configurable floor). Safety data always wins.
+
+
+--------------------------------------------------------------------------------
+MILESTONE 7 - Dashboard photo toggle (data-saving)
+--------------------------------------------------------------------------------
+WHAT: A toggle in the dashboard to pause photo uploads (e.g. when you're in the
+RV and don't need them) to save cellular data.
+
+KEY DECISION / WHY: it gates CAPTURE, not just upload. If we only paused upload,
+photos would still be captured and buffered, then burst-uploaded later - which
+defeats the data-saving goal. Skipping capture means zero data used. It reuses
+the existing Firestore-config pipeline (config.photosEnabled), defaults ON, and
+is absent-safe so existing deployments keep working. Propagates within ~1 min.
+
+
+--------------------------------------------------------------------------------
+MILESTONE 8 - Status LED: RGB plan -> onboard ACT LED heartbeat
+--------------------------------------------------------------------------------
+WHAT: Instead of adding a WS2812b RGB LED, we repurposed the Pi's onboard green
+ACT LED as a "program alive" heartbeat: it blinks ~1 Hz while the main loop runs
+and goes dark if the program stops or hangs. (The SIM HAT already has power +
+network LEDs, so an RGB LED was unnecessary.)
+
+KEY DECISIONS / WHY:
+  - Driven by the status indicator's own thread, NOT the watchdog thread: the
+    watchdog only runs under systemd and ticks ~every 60s (invisible as a
+    blink). The dedicated thread blinks at a visible rate and works during
+    manual runs too. It's gated on heartbeat freshness, so a hung loop -> dark
+    LED (you see the hang before the systemd watchdog even restarts it).
+  - Graceful no-op if the LED can't be controlled; feature is configurable and
+    on by default.
+
+NOTABLE FAILURE - udev rule didn't grant permissions (the big one):
+  - The non-root service user couldn't write /sys/class/leds/ACT/brightness;
+    LED stayed dark with "Status LED unavailable".
+  - First fix attempt: a udev rule (ACTION=="add") to chgrp/chmod the LED files
+    to the gpio group. It DID NOT WORK. Diagnosis from on-Pi output: the ACT LED
+    is a PLATFORM device registered very early in boot, before udevd processes
+    rules - so the "add" event the rule keyed on had already fired. The rule sat
+    installed but never ran its chmod (files stayed root:root 644), even though
+    the user was correctly in the gpio group.
+  - WORKING fix: systemd-tmpfiles (petmonitor-leds.conf, type 'z' setting
+    root:gpio 0664) which applies deterministically on EVERY boot regardless of
+    udev timing, PLUS an ExecStartPre in the service unit that re-applies the
+    perms as root right before launch (belt-and-suspenders). Verified blinking
+    and surviving a reboot.
+  - Lesson: udev "add" rules are unreliable for early-boot platform devices;
+    tmpfiles is the deterministic tool for sysfs permissions. A good war story.
+
+
+--------------------------------------------------------------------------------
+MILESTONE 9 - The installer (and the crash that reshaped it)
+--------------------------------------------------------------------------------
+WHAT: A guided installer so replicators don't hand-edit config and hit silent
+errors. Evolved through three shapes:
+
+  (a) Single Pi wizard (setup.sh -> setup/wizard.py): apt prereqs, enable I2C/
+      serial, venv, interactive TOML generation with validation, systemd
+      install, post-setup validation (BME280 read, config load, service active).
+      Idempotent and safe to re-run.
+
+  (b) Then we hit a real bug: the wizard crashed on the Pi writing
+      dashboard/firebase-config.js - because the Pi never had a dashboard/
+      folder (the dashboard is deployed from the PC; only device .py files were
+      ever copied to the Pi). FileNotFoundError on the temp file.
+
+  (c) That crash exposed the real architecture: setup spans TWO machines that
+      own different artifacts. So we split into TWO wizards joined by a "handoff
+      bundle" - explicitly choosing NOT to orchestrate the Pi over SSH (to avoid
+      assuming the user's SSH/sudo/auth setup):
+        * PC wizard (firebase-setup.py): Firebase config + dashboard deploy +
+          generates a petmonitor-pi-bundle/ folder (handoff JSON + readme).
+        * Pi wizard (setup.sh / wizard.py): auto-detects the bundle, pre-fills
+          every prompt (press Enter to accept), asks ONLY for the SMTP password.
+      Shared logic factored into setup/common.py.
+
+EARLIER SMALLER FAILURE in the same milestone - the 404 that motivated all this:
+  - On first camera test, photo uploads failed with 404. Cause: the Pi's
+    petmonitor.toml still had the literal placeholder bucket
+    "your-project-id.firebasestorage.app" (copied from the example, never
+    edited). Sensor data uploaded fine; only photos hit the dead bucket.
+  - This "unedited placeholder -> silent runtime failure" is EXACTLY the class
+    of problem the installer was built to prevent (the wizard now rejects the
+    placeholder bucket outright).
+
+SECURITY MODEL of the installer:
+  - Service-account key NEVER goes in the bundle; copied to the Pi separately,
+    verified (parses + project_id matches) and chmod 600.
+  - SMTP password never leaves the Pi.
+  - Bundle (low-sensitivity creds) is gitignored; users told to delete it after.
+
+
+--------------------------------------------------------------------------------
+CROSS-CUTTING THEMES (good for an article's "what I learned" section)
+--------------------------------------------------------------------------------
+1. Constraints forced better designs. SMS filtering -> better data-based alerts.
+   grpcio won't build -> lean REST approach. The "free, no card" rule kept the
+   core simple and pushed paid features (camera) to opt-in.
+
+2. Honest degradation everywhere. Network/LED/key/modem failures log and
+   continue rather than crash. The monitor keeps running and buffering even when
+   pieces are missing.
+
+3. Safety data is sacred. Sensor readings always upload before photos; photos
+   are skipped on weak signal and can be paused entirely. Nothing optional is
+   allowed to jeopardize the core job.
+
+4. Replicability is a feature. Validated config, a guided two-stage installer,
+   placeholder rejection, and step-by-step docs exist specifically so someone
+   else can rebuild this without hitting the traps we hit.
+
+5. The failures were the curriculum. The udev-vs-tmpfiles fight, the 404
+   placeholder, the cross-machine installer crash, the grpcio wall, the SMS
+   dead end - each one taught the design something.
+
+
+--------------------------------------------------------------------------------
+KNOWN OPEN ITEMS / FUTURE WORK (as of this writing)
+--------------------------------------------------------------------------------
+  - 12V power-draw test (running from the trailer battery via DC-DC).
+  - Rotate the Firebase dashboard password before go-live (a throwaway test
+    password was used during development).
+  - The status LED is single-color liveness only; richer state (RGB) was
+    intentionally deferred as unnecessary.
+
+================================================================================
+Files to reference in write-ups:
+  Device:    main.py, bme280.py, cellular.py, local_buffer.py, uploader.py,
+             config.py, config_store.py, notifier.py, status.py, watchdog.py,
+             camera.py, photo_buffer.py, petmonitor.service, petmonitor-leds.conf
+  Dashboard: dashboard/ (index.html, app.js, auth.js, style.css),
+             firestore.rules, storage.rules, firebase.json
+  Installer: firebase-setup.py, setup.sh, setup/wizard.py, setup/common.py
+  Docs:      README.md, SECURITY.md, SETUP-GUIDE.txt, this file
+================================================================================

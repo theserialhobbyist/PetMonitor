@@ -1,0 +1,334 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #f5f5f5;
+  color: #333;
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 0;
+  border-bottom: 2px solid #2d7d46;
+}
+
+header h1 {
+  font-size: 1.5rem;
+  color: #2d7d46;
+}
+
+.status {
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.status.online { background: #d4edda; color: #155724; }
+.status.offline { background: #f8d7da; color: #721c24; }
+.status.stale { background: #fff3cd; color: #856404; }
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+
+.card {
+  background: white;
+  border-radius: 8px;
+  padding: 16px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.card-label {
+  font-size: 0.8rem;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 4px;
+}
+
+.card-value {
+  font-size: 2rem;
+  font-weight: 700;
+  color: #2d7d46;
+}
+
+.card-value-sm {
+  font-size: 1rem;
+}
+
+.card-sub {
+  font-size: 0.85rem;
+  color: #999;
+}
+
+.chart-section, .settings-section, .photo-section, .gallery-section {
+  margin: 24px 0;
+}
+
+.photo-section, .gallery-section {
+  background: white;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.latest-photo {
+  width: 100%;
+  max-height: 480px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #f2f2f2;
+}
+
+.photo-caption {
+  margin-top: 8px;
+  font-size: 0.85rem;
+  color: #888;
+  text-align: center;
+}
+
+.photo-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.gallery-item {
+  margin: 0;
+}
+
+.gallery-item img {
+  width: 100%;
+  height: 105px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #f2f2f2;
+}
+
+.gallery-item figcaption {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: #999;
+  text-align: center;
+}
+
+h2 {
+  font-size: 1.1rem;
+  margin-bottom: 12px;
+  color: #555;
+}
+
+.chart-section {
+  background: white;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.chart-section canvas {
+  width: 100% !important;
+  max-height: 300px;
+}
+
+.settings-section {
+  background: white;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.setting-row label {
+  font-size: 0.9rem;
+}
+
+.setting-row input {
+  width: 80px;
+  padding: 6px 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  text-align: center;
+  font-size: 1rem;
+}
+
+/* Photo toggle row + iOS-style switch */
+.toggle-row {
+  margin-bottom: 4px;
+}
+
+.setting-hint {
+  margin: 0 0 14px;
+  font-size: 0.8rem;
+  color: #888;
+}
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 46px;
+  height: 26px;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch .slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background: #ccc;
+  border-radius: 26px;
+  transition: background 0.2s;
+}
+
+.switch .slider::before {
+  content: "";
+  position: absolute;
+  height: 20px;
+  width: 20px;
+  left: 3px;
+  bottom: 3px;
+  background: white;
+  border-radius: 50%;
+  transition: transform 0.2s;
+}
+
+.switch input:checked + .slider {
+  background: #2d7d46;
+}
+
+.switch input:checked + .slider::before {
+  transform: translateX(20px);
+}
+
+button[type="submit"] {
+  width: 100%;
+  padding: 10px;
+  background: #2d7d46;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 1rem;
+  cursor: pointer;
+  margin-top: 8px;
+}
+
+button[type="submit"]:hover {
+  background: #236b38;
+}
+
+.signout-btn {
+  padding: 6px 12px;
+  background: none;
+  border: 1px solid #2d7d46;
+  color: #2d7d46;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.signout-btn:hover {
+  background: #2d7d46;
+  color: white;
+}
+
+/* The hidden attribute must always win over any display rule below.
+   Without this, `.login-overlay { display: flex }` overrides
+   `overlay.hidden = true` and the overlay stays visible after login. */
+[hidden] {
+  display: none !important;
+}
+
+/* --- Login overlay --- */
+.login-overlay {
+  position: fixed;
+  inset: 0;
+  background: #f5f5f5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 1000;
+}
+
+.login-card {
+  background: white;
+  border-radius: 8px;
+  padding: 32px 24px;
+  width: 100%;
+  max-width: 340px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  text-align: center;
+}
+
+.login-card h1 {
+  color: #2d7d46;
+  font-size: 1.5rem;
+  margin-bottom: 4px;
+}
+
+.login-sub {
+  color: #888;
+  font-size: 0.9rem;
+  margin-bottom: 20px;
+}
+
+.login-card input {
+  width: 100%;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 1rem;
+}
+
+.login-card button {
+  width: 100%;
+  padding: 10px;
+  background: #2d7d46;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.login-card button:hover {
+  background: #236b38;
+}
+
+.login-error {
+  color: #721c24;
+  background: #f8d7da;
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 0.85rem;
+  margin-top: 12px;
+}
+
+footer {
+  text-align: center;
+  padding: 20px 0;
+  color: #aaa;
+  font-size: 0.8rem;
+}
